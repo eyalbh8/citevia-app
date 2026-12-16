@@ -166,6 +166,8 @@ const views = {
     icon: Settings2,
   },
 };
+const restrictedViews = new Set<View>(['accounts', 'integrations', 'mcp', 'users', 'settings', 'website-health']);
+
 function readView(): View {
   const hash = window.location.hash.slice(1).split('?')[0];
   return hash in views ? (hash as View) : 'dashboard';
@@ -305,7 +307,7 @@ function Login({ onSuccess }: { onSuccess?: () => void } = {}) {
 
 function Workspace() {
   const { logout } = useDescope();
-  const [view, setView] = useState<View>(readView),
+  const [requestedView, setView] = useState<View>(readView),
     [mobileOpen, setMobileOpen] = useState(false);
   const [integrationHighlight, setIntegrationHighlight] = useState(readIntegrationHighlight);
   const navigationRef = useRef<HTMLElement>(null);
@@ -353,7 +355,7 @@ function Workspace() {
   );
   const selectedId = projectId || projects.data?.items[0]?.id;
   const selectedProject = useApi<Project>(
-    selectedId ? `/projects/${encodeURIComponent(selectedId)}/settings` : null,
+    selectedId ? `/projects/${encodeURIComponent(selectedId)}` : null,
   );
   const listedProject =
     projects.data?.items.find((project) => project.id === projectId) ||
@@ -363,6 +365,9 @@ function Workspace() {
     ? { ...listedProject, ...selectedProject.data, previewScan: selectedProject.data.previewScan ?? listedProject.previewScan,
         onboardingSummary: selectedProject.data.onboardingSummary ?? listedProject.onboardingSummary }
     : listedProject;
+  const restricted = !systemAdmin && (currentProject?.role === 'restricted-viewer' ||
+    (!currentProject && (projects.loading || selectedProject.loading)));
+  const view = restricted && restrictedViews.has(requestedView) ? 'dashboard' : requestedView;
   const prospect = currentProject?.accountType === 'prospect';
   const path = currentProject
     ? `/projects/${encodeURIComponent(currentProject.id)}`
@@ -597,7 +602,7 @@ function Workspace() {
               'brandbook',
               'competitors',
             ] as View[]
-          ).map((key) => {
+          ).filter(key => !restricted || !restrictedViews.has(key)).map((key) => {
             const Icon = views[key].icon;
             return (
               <button
@@ -612,6 +617,7 @@ function Workspace() {
             );
           })}
         </nav>
+        {!restricted && <>
         <div className="nav-rule" />
         <nav aria-label="Project configuration">
           {!systemAdmin && currentProject?.role === 'owner' && !currentProject.demo && (
@@ -635,6 +641,7 @@ function Workspace() {
             MCP connections
           </button>
         </nav>
+        </>}
         {systemAdmin && (
           <>
             <div className="nav-rule" />
@@ -687,7 +694,7 @@ function Workspace() {
                   ? 'System admin'
                   : owner
                     ? 'Account owner'
-                    : 'Viewer'}
+                    : restricted ? 'Restricted Viewer' : 'Viewer'}
               </div>
             </div>
             <button

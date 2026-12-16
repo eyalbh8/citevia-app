@@ -49,7 +49,7 @@ export async function currentMcpPrincipal(repository: Repository, connection: Mc
     return { connection, user, role: 'owner' };
   }
   const member = user.isSystemAdmin ? { role: 'owner' as const } : await repository.getMembership(connection.projectId, user.subject);
-  if (!member || !(await repository.getProject(connection.projectId)))
+  if (!member || member.role === 'restricted-viewer' || !(await repository.getProject(connection.projectId)))
     throw new AccessError(403, 'FORBIDDEN', 'Account access is no longer available.');
   return { connection, user, role: member.role };
 }
@@ -81,6 +81,10 @@ export function createMcp(
     const revoke = url.pathname.match(/^\/v1\/mcp\/connections\/([^/]+)$/);
     if (revoke && request.method === 'DELETE') {
       const id = identifier.parse(decodeURIComponent(revoke[1]));
+      const connection = await repository.getMcpConnection(id);
+      if (!user.isSystemAdmin && connection?.userId === user.subject && connection.projectId !== null &&
+          (await repository.getMembership(connection.projectId, user.subject))?.role === 'restricted-viewer')
+        throw new AccessError(403, 'FORBIDDEN', 'MCP connections are unavailable to Restricted Viewers.');
       if (!(await repository.revokeMcpConnection(id, user.subject, now().toISOString()))) {
         const existing = await repository.getMcpConnection(id);
         if (!existing || existing.userId !== user.subject || !existing.revokedAt)
@@ -99,6 +103,8 @@ export function createMcp(
     let projectName: string | null = null;
     if (projectId !== null) {
       const member = await repository.getMembership(projectId, user.subject);
+      if (member?.role === 'restricted-viewer')
+        throw new AccessError(403, 'FORBIDDEN', 'MCP connections are unavailable to Restricted Viewers.');
       const project = member && await repository.getProject(projectId);
       if (!project) throw new AccessError(404, 'NOT_FOUND', 'Account not found.');
       projectName = project.name;

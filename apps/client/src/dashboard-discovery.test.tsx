@@ -218,7 +218,7 @@ describe('saved prompt measurement context', () => {
       provider: null, usage: { active: 1, limit: 50 },
     };
     mocks.useApi.mockImplementation((url: string) => ({
-      data: url.endsWith('/settings') ? account : metrics,
+      data: url === path ? account : metrics,
       loading: false, error: undefined,
     }));
     await act(async () => root.render(<PromptsView path={path} onSaved={() => {}} notify={() => {}} />));

@@ -89,6 +89,22 @@ async function setup() {
 }
 
 describe('MCP OAuth', () => {
+  it('rejects OAuth grants and refreshes after a switch to Restricted Viewer', async () => {
+    const f = await setup();
+    const client = await f.register();
+    const code = await f.authorize(client.client_id);
+    const issued = await (await f.exchange(client.client_id, code)).json();
+    expect(issued.refresh_token).toBeTruthy();
+    const pendingCode = await f.authorize(client.client_id);
+    await f.repository.setUserAccount('admin', f.owner.id, 'alpha', 'restricted-viewer', f.owner.version);
+    const specific = await f.pending(client.client_id, `${BASE}/mcp/accounts/alpha`);
+    expect((await f.approve(specific)).status).toBe(403);
+    const generic = await f.pending(client.client_id);
+    expect((await f.call(`/v1/mcp/oauth/consent?requestId=${generic}`, 'GET', undefined, 'owner')).status).toBe(403);
+    expect(await (await f.exchange(client.client_id, pendingCode)).json()).toMatchObject({ error: 'invalid_grant' });
+    expect(await (await f.refresh(client.client_id, issued.refresh_token)).json()).toMatchObject({ error: 'invalid_grant' });
+  });
+
   it('publishes resource-specific metadata and PKCE / refresh discovery', async () => {
     const f = await setup();
     expect(await (await f.call('/.well-known/oauth-protected-resource/mcp/accounts/alpha')).json())

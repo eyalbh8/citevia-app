@@ -71,20 +71,17 @@ export async function adminRoute(
   }
   if (match[2] && ['PUT', 'DELETE'].includes(request.method)) {
     const projectId = identifier.parse(decodeURIComponent(match[2]));
-    const input =
-      request.method === 'PUT'
-        ? assignmentSchema.parse(await body(request))
-        : z
-            .object({ version: z.number().int().positive() })
-            .strict()
-            .parse(await body(request));
+    const raw = await body(request);
+    const assignment = request.method === 'PUT' ? assignmentSchema.parse(raw) : null;
+    const version = assignment?.version ??
+      z.object({ version: z.number().int().positive() }).strict().parse(raw).version;
     return json({
       user: await repository.setUserAccount(
         user.subject,
         id,
         projectId,
-        'role' in input ? (input.role as 'owner' | 'viewer') : null,
-        input.version,
+        assignment?.role ?? null,
+        version,
       ),
       accounts: await repository.listUserAccounts(id),
     });

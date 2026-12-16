@@ -1,7 +1,7 @@
 import { Skeleton } from './Loading';
 import { useEffect, useState, type FormEvent } from 'react';
 import { ArrowRight, Plus, Search, ShieldCheck, UserMinus } from 'lucide-react';
-import type { Page, Project, User, UserAccount } from '@citevia/core';
+import type { AccountRole, Page, Project, User, UserAccount } from '@citevia/core';
 import { ApiError, query, request, useApi } from './api';
 import {
   Badge,
@@ -237,7 +237,7 @@ function UserAccess({
   const [search, setSearch] = useState(''),
     [debounced, setDebounced] = useState(''),
     [projectId, setProjectId] = useState(''),
-    [role, setRole] = useState<'viewer' | 'owner'>('viewer');
+    [role, setRole] = useState<AccountRole>('viewer');
   useEffect(() => {
     if (loaded.data) setRecord(loaded.data);
   }, [loaded.data]);
@@ -347,8 +347,8 @@ function UserAccess({
           <section className="access-section">
             <h3 className="drawer-section-title">Assigned accounts</h3>
             <p className="scan-options">
-              Viewer: read results. Owner: manage prompts, brandbook, settings
-              and scans. Only system admins create accounts or assign users.
+              Restricted Viewers can read reports and saved content. Their workspace
+              excludes Accounts, Integrations, MCP connections, Users, Settings and Website Health.
             </p>
             {record.accounts.length ? (
               record.accounts.map((account) => (
@@ -368,6 +368,7 @@ function UserAccess({
                     }
                   >
                     <option value="viewer">Viewer</option>
+                    <option value="restricted-viewer">Restricted Viewer</option>
                     <option value="owner">Owner</option>
                   </select>
                   <button
@@ -439,10 +440,11 @@ function UserAccess({
               Role
               <select
                 value={role}
-                onChange={(e) => setRole(e.target.value as 'viewer' | 'owner')}
+                onChange={(e) => setRole(e.target.value as AccountRole)}
                 disabled={busy}
               >
                 <option value="viewer">Viewer</option>
+                <option value="restricted-viewer">Restricted Viewer</option>
                 <option value="owner">Owner</option>
               </select>
             </label>

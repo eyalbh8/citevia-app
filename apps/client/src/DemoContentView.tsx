@@ -38,7 +38,7 @@ function referenceUrl(value: string) {
 
 /** Demo posts remain behind the same account permissions as their reporting data. */
 export default function DemoContentView({ projectId, slug }: { projectId: string; slug: string }) {
-  const project = useApi<Project>(`/projects/${encodeURIComponent(reportReference(projectId))}/settings`);
+  const project = useApi<Project>(`/projects/${encodeURIComponent(reportReference(projectId))}`);
   const pathname = `/demo-content/${projectId}/${slug}`;
   const publicUrl = trackedArticleUrl(`https://app.citevia.io${pathname}`);
   const post = project.data?.demo?.source === 'website-demo'

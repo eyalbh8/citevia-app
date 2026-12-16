@@ -695,7 +695,9 @@ export default function TrafficView({
   notify: (message: string) => void;
 }) {
   const fractionDigits = usesDetailedReporting(project.demo) ? 1 : 0;
-  const [tab, setTab] = useState<'traffic' | 'settings'>('traffic');
+  const canConfigure = project.role !== 'restricted-viewer';
+  const [selectedTab, setTab] = useState<'traffic' | 'settings'>('traffic');
+  const tab = canConfigure ? selectedTab : 'traffic';
   const [range, setRange] = useState<DateRangeSelection>(() => initialDateRange());
   const [providers, setProviders] = useState<TrafficProvider[]>([]),
     [countries, setCountries] = useState<string[]>([]);
@@ -809,7 +811,7 @@ export default function TrafficView({
           </div>
         )}
       </div>
-      <div className="traffic-tabs" aria-label="AI Traffic views">
+      {canConfigure && <div className="traffic-tabs" aria-label="AI Traffic views">
         <button
           aria-pressed={tab === 'traffic'}
           onClick={() => setTab('traffic')}
@@ -822,7 +824,7 @@ export default function TrafficView({
         >
           Settings
         </button>
-      </div>
+      </div>}
       {tab === 'settings' ? (
         <TrafficSettings
           path={path}
@@ -838,7 +840,7 @@ export default function TrafficView({
           ) : (
             data && (
               <>
-                {!data.current && !data.status.installed && !data.status.hasEvents && (
+                {canConfigure && !data.current && !data.status.installed && !data.status.hasEvents && (
                   <div className="traffic-setup-banner">
                     <span className="traffic-banner-icon">
                       <Activity size={22} />
@@ -868,9 +870,9 @@ export default function TrafficView({
                         : ''}
                       . AI referral visits will appear here as they arrive.
                     </span>
-                    <button onClick={() => setTab('settings')}>
+                    {canConfigure && <button onClick={() => setTab('settings')}>
                       Connection details
-                    </button>
+                    </button>}
                   </div>
                 )}
                 <div

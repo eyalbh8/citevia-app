@@ -1,3 +1,5 @@
+import type { AccountRole } from './users.js';
+
 export type Sentiment =
   | 'positive'
   | 'neutral'
@@ -78,7 +80,7 @@ export interface Project {
   updatedAt: string;
   scheduleStatus?: 'pending' | 'synced' | 'error';
   nextScanAt?: string;
-  role?: 'owner' | 'viewer';
+  role?: AccountRole;
   lastManualRequest?: {
     runId: string;
     requestId: string;
@@ -177,7 +179,7 @@ export interface DemoConfig {
 export interface Membership {
   projectId: string;
   userId: string;
-  role: 'owner' | 'viewer';
+  role: AccountRole;
 }
 export interface RunSnapshot {
   /** Tenant scope for private analysis caches and usage attribution. */

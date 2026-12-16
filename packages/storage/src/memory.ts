@@ -689,7 +689,7 @@ export class MemoryRepository implements Repository {
     actor: string,
     id: string,
     projectId: string,
-    role: 'owner' | 'viewer' | null,
+    role: Membership['role'] | null,
     version: number,
   ) {
     return this.operation(() => {

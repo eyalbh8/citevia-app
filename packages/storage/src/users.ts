@@ -1,5 +1,6 @@
 import {
   verifiedIdentitySchema,
+  type AccountRole,
   type Page,
   type User,
   type UserAccount,
@@ -36,11 +37,26 @@ export interface UserRepository {
     actor: string,
     id: string,
     projectId: string,
-    role: 'owner' | 'viewer' | null,
+    role: AccountRole | null,
     version: number,
   ): Promise<User>;
   bootstrapAdmin(id: string): Promise<User>;
 }
+const storedAccountRoles = {
+  owner: 'OWNER',
+  viewer: 'VIEWER',
+  'restricted-viewer': 'CITEVIA_RESTRICTED_VIEWER',
+} satisfies Record<AccountRole, string>;
+
+export function readAccountRole(roles: string[] | null): AccountRole {
+  if (roles?.includes(storedAccountRoles['restricted-viewer'])) return 'restricted-viewer';
+  return roles?.includes(storedAccountRoles.owner) ? 'owner' : 'viewer';
+}
+
+export function writeAccountRole(role: AccountRole): string[] {
+  return [storedAccountRoles[role]];
+}
+
 const selectUser = `SELECT u.id, u.email, u.name, u.last_name, u.is_system_admin, u.created_at, u.updated_at, i.subject, i.external_user_id, i.disabled, i.access_version, i.last_seen_at FROM users u JOIN citevia_identities i ON i.user_id=u.id WHERE i.provider='descope'`;
 const iso = (value: unknown) =>
   value instanceof Date ? value.toISOString() : String(value);
@@ -200,7 +216,7 @@ export class PostgresUsers implements UserRepository {
     return rows.map((r) => ({
       projectId: String(r.id),
       projectName: String(r.title),
-      role: (r.roles as string[]).includes('OWNER') ? 'owner' : 'viewer',
+      role: readAccountRole(r.roles as string[] | null),
     }));
   }
   private async administration<T>(
@@ -277,7 +293,7 @@ export class PostgresUsers implements UserRepository {
     actor: string,
     id: string,
     projectId: string,
-    role: 'owner' | 'viewer' | null,
+    role: AccountRole | null,
     version: number,
   ) {
     return this.administration(actor, id, version, async (tx, target) => {
@@ -294,7 +310,7 @@ export class PostgresUsers implements UserRepository {
             uuidFor(`${projectId}:member:${target.subject}`),
             id,
             project.rows[0].account_id,
-            [role === 'owner' ? 'OWNER' : 'VIEWER'],
+            writeAccountRole(role),
           ],
         );
       else

@@ -32,7 +32,7 @@ import * as tracking from './tracking-postgres.js';
 import * as mcp from './mcp.js';
 import type { Repository, SavedAnalysis, SavedAnalysisRef, PromptAnswerPageOptions, PromptAnswerPage, TrackingMatchOptions } from './contracts.js';
 import { uuidFor, type SqlDatabase, type SqlSession } from './sql.js';
-import { AccessError, PostgresUsers } from './users.js';
+import { AccessError, PostgresUsers, readAccountRole, writeAccountRole } from './users.js';
 
 const data = <T>(rows: Record<string, unknown>[]): T | null =>
   rows.length ? (rows[0].data as T) : null;
@@ -254,9 +254,7 @@ export class PostgresRepository extends PostgresUsers implements Repository {
         ...(row.data as Project),
         ...(row.preview ? { previewScan: row.preview as Project['previewScan'] } : {}),
         prompts: [],
-        role: (row.roles as string[]).includes('OWNER')
-          ? ('owner' as const)
-          : ('viewer' as const),
+        role: readAccountRole(row.roles as string[] | null),
         activePromptCount: Number(row.prompt_count),
         onboardingSummary: row.job as Project['onboardingSummary'],
       })),
@@ -290,10 +288,7 @@ export class PostgresRepository extends PostgresUsers implements Repository {
     );
     return rows.map((row) => ({
       ...(row.data as Project),
-      role:
-        admin || ((row.roles as string[]) || []).includes('OWNER')
-          ? ('owner' as const)
-          : ('viewer' as const),
+      role: admin ? 'owner' as const : readAccountRole(row.roles as string[] | null),
     }));
   }
   private async syncProject(tx: SqlSession, p: Project) {
@@ -460,7 +455,7 @@ export class PostgresRepository extends PostgresUsers implements Repository {
         uuidFor(`${m.projectId}:member:${m.userId}`),
         userId,
         uuidFor(m.projectId),
-        [m.role === 'owner' ? 'OWNER' : 'VIEWER'],
+        writeAccountRole(m.role),
       ],
     );
   }
@@ -473,9 +468,7 @@ export class PostgresRepository extends PostgresUsers implements Repository {
       ? {
           projectId,
           userId,
-          role: (rows[0].roles as string[]).includes('OWNER')
-            ? ('owner' as const)
-            : ('viewer' as const),
+          role: readAccountRole(rows[0].roles as string[] | null),
         }
       : null;
   }

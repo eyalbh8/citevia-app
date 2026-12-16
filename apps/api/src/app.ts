@@ -73,6 +73,13 @@ import {
   type AnswerSort,
 } from './prompt-answers.js';
 
+function projectForReporting(project: Project): Project {
+  if (project.role !== 'restricted-viewer') return project;
+  const { socialAutomation: _automation, socialProfileId: _profile,
+    socialDestinationOptions: _destinations, ...reportingProject } = project;
+  return reportingProject;
+}
+
 class HttpError extends Error {
   constructor(
     public status: number,
@@ -309,13 +316,11 @@ export function createApi(runtime: Runtime, options: ApiOptions) {
             'INVALID_FILTER',
             'Account search must be at most 200 characters',
           );
-        return response({
-          ...(await repository.listProjectSummaries(userId, {
-            ...paging(query),
-            query: q,
-          })),
-          mode: options.mode,
+        const projects = await repository.listProjectSummaries(userId, {
+          ...paging(query),
+          query: q,
         });
+        return response({ ...projects, items: projects.items.map(projectForReporting), mode: options.mode });
       }
       if (path === '/v1/onboarding/accounts' && method === 'POST') {
         // Research and scoring are required for both account types.
@@ -358,7 +363,14 @@ export function createApi(runtime: Runtime, options: ApiOptions) {
       if (!member) throw new HttpError(404, 'NOT_FOUND', 'Project not found');
       const stored = await repository.getProject(projectId);
       if (!stored) throw new HttpError(404, 'NOT_FOUND', 'Project not found');
-      const project = { ...stored, role: stored.demo ? 'viewer' as const : member.role };
+      const restricted = member.role === 'restricted-viewer';
+      const read = method === 'GET' || method === 'HEAD';
+      const section = tail.split('/', 1)[0];
+      if (restricted && (!read || ['settings', 'social', 'website-health'].includes(section) || tail === 'traffic/status'))
+        throw new HttpError(403, 'FORBIDDEN', 'This feature is unavailable to Restricted Viewers.');
+      const project = projectForReporting({
+        ...stored, role: stored.demo && !restricted ? 'viewer' : member.role,
+      });
       const prospect = stored.accountType === 'prospect';
       const promptLimit = trackedPromptLimitFor(stored.accountType);
       const editingCompetitors = tail === 'competitors' && method === 'PATCH';
@@ -453,7 +465,7 @@ export function createApi(runtime: Runtime, options: ApiOptions) {
           retryRun?.snapshot.extractionModel ?? stored.extractionModel,
         );
       }
-      if (tail === 'settings' && method === 'GET') {
+      if ((tail === '' || tail === 'settings') && method === 'GET') {
         const preview = await getProspectPreview(repository, stored);
         if (preview) {
           project.onboardingSummary = preview.onboardingSummary;
