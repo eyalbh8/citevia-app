@@ -63,6 +63,7 @@ export default function AgentsView({
 }) {
   const path = `/projects/${encodeURIComponent(project.id)}/agents`;
   const owner = project.role === 'owner' && !project.demo;
+  const showConnections = project.role !== 'restricted-viewer';
   const [generateOpen, setGenerateOpen] = useState(false);
   const [channel, setChannel] = useState(AGENTS[0].id);
   const [promptId, setPromptId] = useState('');
@@ -131,13 +132,13 @@ export default function AgentsView({
           <p>Generate high-quality content with our AI-powered design lab.</p>
         </div>
         <div className="agents-heading-actions">
-          <button
+          {showConnections && <button
             className="button button-outline"
             onClick={() => onIntegrations()}
           >
             <Plug size={15} />
             Manage connections
-          </button>
+          </button>}
           <button
             className="button button-primary"
             disabled={!owner}
@@ -156,7 +157,7 @@ export default function AgentsView({
           </button>
         </div>
       </header>
-      <div className="agents-channel-grid" aria-label="Agent channels">
+      {showConnections && <div className="agents-channel-grid" aria-label="Agent channels">
         {AGENTS.map((agent) => (
           <button
             key={agent.id}
@@ -175,7 +176,7 @@ export default function AgentsView({
             </span>
           </button>
         ))}
-      </div>
+      </div>}
       <div className="agents-availability" role="status">
         <Info size={16} />
         <p>

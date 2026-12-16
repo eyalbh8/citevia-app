@@ -136,7 +136,8 @@ export function createMcpOAuth(
       return null;
     }
     const project = await repository.getProject(projectId);
-    if (!project || (!user.isSystemAdmin && !await repository.getMembership(projectId, user.subject)))
+    const membership = user.isSystemAdmin ? { role: 'owner' } : await repository.getMembership(projectId, user.subject);
+    if (!project || !membership || membership.role === 'restricted-viewer')
       throw new OAuthError('access_denied', 403);
     return project;
   }
@@ -260,7 +261,9 @@ export function createMcpOAuth(
       await eligible(user, projectId);
     }
     const projects = user.isSystemAdmin || projectId !== null ? [] :
-      (await repository.listProjects(user.subject)).map(project => ({ id: project.id, name: project.name, role: project.role ?? 'viewer' }));
+      (await repository.listProjects(user.subject))
+        .filter(project => project.role !== 'restricted-viewer')
+        .map(project => ({ id: project.id, name: project.name, role: project.role ?? 'viewer' }));
     if (!user.isSystemAdmin && projectId === null && projects.length === 0)
       throw new OAuthError('access_denied', 403);
     if (request.method === 'GET') {

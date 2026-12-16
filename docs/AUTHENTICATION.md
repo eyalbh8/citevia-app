@@ -70,6 +70,7 @@ Users are saved automatically when they sign in. To prepare an existing verified
 Open **Manage** next to a user, search for the customer account and choose:
 
 - **Viewer:** read Dashboard, Prompts, Mentions, Sources, Brandbook, settings and preserved answers for assigned accounts.
+- **Restricted Viewer:** read reports and saved content for assigned accounts. Accounts, Integrations, MCP connections, Users, Settings, and Website Health are unavailable. This role cannot make account changes or use MCP credentials for that account.
 - **Owner:** the same visibility plus prompt/brandbook/settings changes, manual scans and retries for assigned accounts.
 - **System admin:** view and manage every Citevia account, create customers, assign/remove users, enable/disable application access and manage system administrators.
 
@@ -83,7 +84,7 @@ Authorization is enforced before reading project configuration, run snapshots, p
 - `GET /v1/admin/users`: admin-only searchable paginated user list.
 - `POST /v1/admin/users/import`: admin-only verified Descope lookup by `{ "email": "..." }`.
 - `GET/PATCH /v1/admin/users/:userId`: admin-only detail and versioned `isSystemAdmin`/`disabled` changes.
-- `PUT /v1/admin/users/:userId/accounts/:projectId`: admin-only `{ "version": 1, "role": "viewer" }` or owner assignment.
+- `PUT /v1/admin/users/:userId/accounts/:projectId`: admin-only assignment with the current `version` and a `role` of `viewer`, `restricted-viewer`, or `owner`.
 - `DELETE /v1/admin/users/:userId/accounts/:projectId`: admin-only removal with `{ "version": 1 }`.
 
 `npm test` checks both PostgreSQL and memory authorization behavior, isolation across project endpoints, administrator visibility, disabled users, revoked assignments, stale writes, explicit bootstrap and Descope verification failures. Those profiles are isolated test fixtures, never application records. Real sign-in validation needs your actual Descope configuration.

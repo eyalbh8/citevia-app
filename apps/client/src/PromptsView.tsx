@@ -175,7 +175,7 @@ export default function PromptsView({
   const [editing, setEditing] = useState<Prompt | 'new'>();
   const [busy, setBusy] = useState(false),
     [error, setError] = useState<Error>();
-  const account = useApi<Project>(`${path}/settings`);
+  const account = useApi<Project>(path);
   const project = account.data;
   const prospect = project?.accountType === 'prospect';
   const dateRange = (project && previewReportPeriod(project)) ?? selectedRange;

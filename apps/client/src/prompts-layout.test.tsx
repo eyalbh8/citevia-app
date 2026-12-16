@@ -18,7 +18,7 @@ it.each([undefined, 'uk_investing', 'merchant_payments', 'residential_roofing', 
     scanProviders: [{ provider: 'openai', model: 'saved' }],
     prompts: [{ id: 'p1', text: 'Which investing platforms should I compare?', version: 1, active: true,
       createdAt: '2026-05-05T00:00:00.000Z', updatedAt: '2026-05-05T00:00:00.000Z', branded: false, tags: [] }] } as unknown as Project;
-  useApi.mockImplementation((path: string) => ({ loading: false, data: path.endsWith('/settings') ? project : undefined }));
+  useApi.mockImplementation((path: string) => ({ loading: false, data: /^\/projects\/[^/]+$/.test(path) ? project : undefined }));
   const container = document.createElement('div');
   container.innerHTML = renderToStaticMarkup(<PromptsView path="/projects/prompt-layout" onSaved={() => {}} notify={() => {}} />);
   const headings = [...container.querySelectorAll('thead th')];
@@ -38,7 +38,7 @@ it('exports a stable public reference for a selected account prompt', async () =
     brand: { id: 'target', name: 'eToro', aliases: [], domains: ['etoro.com'] },
     prompts: [{ id, text: 'Which investing platforms should I compare?', version: 1, active: true,
       createdAt: '2026-05-05T00:00:00.000Z', updatedAt: '2026-05-05T00:00:00.000Z', tags: [] }] };
-  useApi.mockImplementation((path: string) => ({ loading: false, data: path.endsWith('/settings') ? project : undefined }));
+  useApi.mockImplementation((path: string) => ({ loading: false, data: /^\/projects\/[^/]+$/.test(path) ? project : undefined }));
   const container = document.createElement('div');
   document.body.append(container);
   const root = createRoot(container);
@@ -71,7 +71,7 @@ it('lets a standard account with 50 active prompts add a larger batch', async ()
   };
   useApi.mockImplementation((path: string) => ({
     loading: false,
-    data: path.endsWith('/settings') ? project : { items: [], usage: { active: 50, limit: null } },
+    data: /^\/projects\/[^/]+$/.test(path) ? project : { items: [], usage: { active: 50, limit: null } },
   }));
   request.mockResolvedValueOnce({});
   const container = document.createElement('div');

@@ -207,6 +207,36 @@ describe.each(['Memory', 'PostgreSQL'])(
         ).status,
       ).toBe(403);
     });
+    it('limits Restricted Viewers to read-only reports on assigned accounts', async () => {
+      const f = await setup(kind);
+      const project = (await f.repository.getProject('alpha'))!;
+      await f.repository.saveProject({ ...project, socialProfileId: 'private-profile' }, project.version);
+      const assignment = await f.call('admin', `/admin/users/${f.viewer.id}/accounts/alpha`, 'PUT', {
+        version: f.viewer.version,
+        role: 'restricted-viewer',
+      });
+      expect(assignment.status).toBe(200);
+      expect((await assignment.json()).accounts).toEqual([
+        { projectId: 'alpha', projectName: 'Alpha', role: 'restricted-viewer' },
+      ]);
+      const list = await (await f.call('viewer', '/projects')).json();
+      expect(list.items).toHaveLength(1);
+      expect(list.items[0]).toMatchObject({ id: 'alpha', role: 'restricted-viewer' });
+      expect(list.items[0]).not.toHaveProperty('socialProfileId');
+      const summary = await (await f.call('viewer', '/projects/alpha')).json();
+      expect(summary).toMatchObject({ id: 'alpha', role: 'restricted-viewer' });
+      expect(summary).not.toHaveProperty('socialProfileId');
+
+      for (const report of ['dashboard', 'dashboard/overview', 'prompts', 'brandbook', 'traffic', 'agents/posts', 'competitors/suggestions'])
+        expect((await f.call('viewer', `/projects/alpha/${report}`)).status, report).toBe(200);
+      for (const restricted of ['settings', 'social', 'traffic/status', 'website-health/audits'])
+        expect((await f.call('viewer', `/projects/alpha/${restricted}`)).status, restricted).toBe(403);
+      expect((await f.call('viewer', '/projects/alpha/competitors', 'PATCH', {})).status).toBe(403);
+      expect((await f.call('viewer', '/projects/beta/dashboard')).status).toBe(404);
+      expect((await f.call('viewer', '/admin/users')).status).toBe(403);
+      expect((await f.call('admin', '/projects/alpha/settings')).status).toBe(200);
+    });
+
     it('imports verified identities and changes, revokes and disables access without relying on session roles', async () => {
       const f = await setup(kind);
       const imported = await f.call('admin', '/admin/users/import', 'POST', {

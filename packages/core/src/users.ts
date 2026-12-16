@@ -26,10 +26,13 @@ export interface User {
   updatedAt: string;
   lastSeenAt: string | null;
 }
+export const accountRoleSchema = z.enum(['owner', 'viewer', 'restricted-viewer']);
+export type AccountRole = z.infer<typeof accountRoleSchema>;
+
 export interface UserAccount {
   projectId: string;
   projectName: string;
-  role: 'owner' | 'viewer';
+  role: AccountRole;
 }
 export const userAccessSchema = z
   .object({
@@ -45,6 +48,6 @@ export const userAccessSchema = z
 export const assignmentSchema = z
   .object({
     version: z.number().int().positive(),
-    role: z.enum(['owner', 'viewer']),
+    role: accountRoleSchema,
   })
   .strict();

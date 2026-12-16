@@ -21,7 +21,7 @@ const render = () => act(async () => root.render(<DemoContentView projectId={pro
 describe('Authenticated demo articles', () => {
   it('loads the scoped account and presents the full draft with its provenance', async () => {
     await render();
-    expect(api.use).toHaveBeenCalledWith(`/projects/${publicReportId(projectId)}/settings`);
+    expect(api.use).toHaveBeenCalledWith(`/projects/${publicReportId(projectId)}`);
     expect(container.querySelector('h1')?.textContent).toBe('Planning smart lock installation');
     expect(container.querySelectorAll('.tracked-article-body p')).toHaveLength(2);
     expect(container.textContent).not.toMatch(/demo|sample|scenario/i);

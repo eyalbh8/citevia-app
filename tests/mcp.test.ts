@@ -157,6 +157,18 @@ describe('MCP live permissions and credential lifetime', () => {
     expect((await f.rpc(global.token, 'ping')).response.status).toBe(403);
   });
 
+  it('blocks new and existing credentials for Restricted Viewers on the assigned account only', async () => {
+    const f = await setup();
+    const key = await f.mint('owner', 'alpha');
+    const other = await f.mint('owner', 'beta');
+    const owner = (await f.repository.getUser('owner'))!;
+    await f.repository.setUserAccount('admin', owner.id, 'alpha', 'restricted-viewer', owner.version);
+    expect((await f.request('/v1/mcp/connections?projectId=alpha', 'session:owner')).status).toBe(403);
+    expect((await f.request('/v1/mcp/connections', 'session:owner', 'POST', { name: 'Restricted key', projectId: 'alpha' })).status).toBe(403);
+    expect((await f.rpc(key.token, 'ping')).response.status).toBe(403);
+    expect((await f.rpc(other.token, 'ping')).response.status).toBe(200);
+  });
+
   it('allows normal token reuse and immediately rejects expired or revoked tokens', async () => {
     const f = await setup(), key = await f.mint('owner', 'alpha', 30), other = await f.mint('viewer', 'alpha', null);
     expect((await f.rpc(key.token, 'ping')).response.status).toBe(200);

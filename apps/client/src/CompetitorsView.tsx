@@ -8,6 +8,26 @@ import CompetitorSettings from './CompetitorSettings';
 export default function CompetitorsView(props: {
   project: Project; path: string; onSaved: () => void; notify: (text: string) => void;
 }) {
+  if (props.project.role === 'restricted-viewer') {
+    return (
+      <div className="card competitors-page">
+        <div className="card-content">
+          <h3>Tracked competitors</h3>
+          {props.project.competitors.length ? (
+            <ul>
+              {props.project.competitors.map(brand => (
+                <li key={brand.id}>
+                  <strong>{brand.name}</strong>
+                  {brand.domains.length > 0 && <span> · {brand.domains.join(', ')}</span>}
+                  {brand.aliases.length > 0 && <span> · {brand.aliases.join(', ')}</span>}
+                </li>
+              ))}
+            </ul>
+          ) : <p>No competitors are tracked for this account.</p>}
+        </div>
+      </div>
+    );
+  }
   return <CompetitorsForm key={`${props.project.id}-${props.project.version}`} {...props} />;
 }
 
