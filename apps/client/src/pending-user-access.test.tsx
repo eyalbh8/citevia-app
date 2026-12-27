@@ -78,10 +78,16 @@ it('adds, changes and removes a pending role with the role currently displayed f
 });
 
 it('opens user search when the email has already been linked', async () => {
-  await openPending(new ApiError('Manage the linked user.', 409));
+  await openPending(new ApiError('Manage the linked user.', 409, 'USER_ALREADY_LINKED'));
   expect(host.querySelector('[role=dialog] select')).toBeNull();
   await act(async () => button('Find linked user').click());
   expect(host.querySelector('[role=dialog]')).toBeNull();
   expect(host.querySelector<HTMLInputElement>('[aria-label="Search users"]')!.value).toBe(email);
   expect(request).not.toHaveBeenCalled();
+});
+
+it('shows an identity conflict without directing the manager to a linked user', async () => {
+  await openPending(new ApiError('Existing identity mapping requires review.', 409, 'IDENTITY_CONFLICT'));
+  expect(host.textContent).toContain('Existing identity mapping requires review.');
+  expect(button('Find linked user')).toBeUndefined();
 });

@@ -311,7 +311,7 @@ function UserAccess({
     );
   }
   const user = record?.user;
-  const linked = pendingEmail && loaded.error instanceof ApiError && loaded.error.status === 409;
+  const linked = pendingEmail && loaded.error instanceof ApiError && loaded.error.code === 'USER_ALREADY_LINKED';
   return (
     <Drawer title={pendingEmail ? `Pending access for ${pendingEmail}` : 'User access'} onClose={busy ? () => {} : onClose}>
       <ErrorNotice error={loaded.error || error} retry={() => setRevision((value) => value + 1)} />
