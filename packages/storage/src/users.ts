@@ -1,5 +1,7 @@
+import { randomUUID } from 'node:crypto';
 import {
   verifiedIdentitySchema,
+  canManageUsers,
   type AccountRole,
   type Page,
   type User,
@@ -27,6 +29,11 @@ export interface UserRepository {
     query?: string;
   }): Promise<Page<User>>;
   listUserAccounts(id: string): Promise<UserAccount[]>;
+  listPendingAssignments(actor: string, email: string): Promise<UserAccount[]>;
+  setPendingAssignment(
+    actor: string, email: string, projectId: string, expectedRole: AccountRole | null,
+    role: AccountRole | null,
+  ): Promise<UserAccount[]>;
   updateUserAccess(
     actor: string,
     id: string,
@@ -208,8 +215,11 @@ export class PostgresUsers implements UserRepository {
           : null,
     };
   }
-  async listUserAccounts(id: string): Promise<UserAccount[]> {
-    const { rows } = await this.db.query(
+  listUserAccounts(id: string): Promise<UserAccount[]> {
+    return this.accountsForUser(this.db, id);
+  }
+  private async accountsForUser(tx: SqlSession, id: string): Promise<UserAccount[]> {
+    const { rows } = await tx.query(
       `SELECT p.id,a.title,ua.roles FROM user_accounts ua JOIN citevia_projects p ON p.account_id=ua.account_id JOIN accounts a ON a.id=p.account_id WHERE ua.user_id=$1 ORDER BY a.title,p.id`,
       [id],
     );
@@ -219,24 +229,75 @@ export class PostgresUsers implements UserRepository {
       role: readAccountRole(r.roles as string[] | null),
     }));
   }
-  private async administration<T>(
-    actor: string,
-    id: string,
-    version: number,
-    work: (tx: SqlSession, target: User) => Promise<T>,
-  ) {
+  private managerOperation<T>(actor: string, work: (tx: SqlSession) => Promise<T>) {
     return this.db.transaction(async (tx) => {
+      await tx.query("SELECT pg_advisory_xact_lock(hashtext('citevia:administration'))");
+      if (!canManageUsers(await this.find(tx, 'i.subject', actor)))
+        throw new AccessError(403, 'FORBIDDEN', 'User management permission is required.');
+      return work(tx);
+    });
+  }
+  private async pendingUser(tx: SqlSession, email: string, create: boolean): Promise<string | null> {
+    // First verified sign-in takes this same lock before claiming the user row.
+    await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`identity-email:${email}`]);
+    if (create)
       await tx.query(
-        "SELECT pg_advisory_xact_lock(hashtext('citevia:administration'))",
+        'INSERT INTO users(id,email,updated_at) VALUES($1,$2,now()) ON CONFLICT (lower(email)) DO NOTHING',
+        [randomUUID(), email],
       );
-      const current = await this.find(tx, 'i.subject', actor),
-        target = await this.find(tx, 'u.id', id);
-      if (!current?.isSystemAdmin || current.disabled)
-        throw new AccessError(
-          403,
-          'FORBIDDEN',
-          'System administrator access is required.',
-        );
+    const { rows } = await tx.query(
+      `SELECT u.id, (SELECT provider FROM citevia_identities WHERE user_id=u.id) AS provider
+       FROM users u WHERE lower(u.email)=$1 FOR UPDATE`, [email],
+    );
+    if (rows[0]?.provider === 'descope')
+      throw new AccessError(409, 'USER_ALREADY_LINKED', 'This user already has a login. Use Manage access.');
+    if (rows[0]?.provider)
+      throw new AccessError(409, 'IDENTITY_CONFLICT', 'This email has an existing identity mapping that requires review.');
+    return rows[0] ? String(rows[0].id) : null;
+  }
+  listPendingAssignments(actor: string, email: string) {
+    return this.managerOperation(actor, async tx => {
+      const id = await this.pendingUser(tx, email.trim().toLowerCase(), false);
+      return id ? this.accountsForUser(tx, id) : [];
+    });
+  }
+  setPendingAssignment(
+    actor: string, email: string, projectId: string, expectedRole: AccountRole | null,
+    role: AccountRole | null,
+  ) {
+    return this.managerOperation(actor, async tx => {
+      const id = await this.pendingUser(tx, email.trim().toLowerCase(), role !== null);
+      const accountId = await this.projectAccountId(tx, projectId);
+      const accounts = id ? await this.accountsForUser(tx, id) : [];
+      const existing = accounts.find(account => account.projectId === projectId)?.role ?? null;
+      if (existing !== expectedRole)
+        throw new AccessError(409, 'VERSION_CONFLICT', 'Account access changed. Refresh before saving.');
+      if (!id || existing === role) return accounts;
+      await this.writeMembership(tx, id, accountId, uuidFor(`${projectId}:pending-member:${id}`), role);
+      return this.accountsForUser(tx, id);
+    });
+  }
+  private async projectAccountId(tx: SqlSession, projectId: string): Promise<string> {
+    const { rows } = await tx.query('SELECT account_id FROM citevia_projects WHERE id=$1', [projectId]);
+    if (!rows[0]) throw new AccessError(404, 'NOT_FOUND', 'Account not found');
+    return String(rows[0].account_id);
+  }
+  private async writeMembership(
+    tx: SqlSession, userId: string, accountId: string, membershipId: string, role: AccountRole | null,
+  ) {
+    if (role)
+      await tx.query(
+        `INSERT INTO user_accounts(id,user_id,account_id,roles,updated_at) VALUES($1,$2,$3,$4,now()) ON CONFLICT(user_id,account_id) DO UPDATE SET roles=excluded.roles,updated_at=now()`,
+        [membershipId, userId, accountId, writeAccountRole(role)],
+      );
+    else
+      await tx.query('DELETE FROM user_accounts WHERE user_id=$1 AND account_id=$2', [userId, accountId]);
+  }
+  private administration<T>(
+    actor: string, id: string, version: number, work: (tx: SqlSession, target: User) => Promise<T>,
+  ) {
+    return this.managerOperation(actor, async tx => {
+      const target = await this.find(tx, 'u.id', id);
       if (!target)
         throw new AccessError(404, 'USER_NOT_FOUND', 'User not found');
       if (target.version !== version)
@@ -297,27 +358,8 @@ export class PostgresUsers implements UserRepository {
     version: number,
   ) {
     return this.administration(actor, id, version, async (tx, target) => {
-      const project = await tx.query(
-        'SELECT account_id FROM citevia_projects WHERE id=$1',
-        [projectId],
-      );
-      if (!project.rows[0])
-        throw new AccessError(404, 'NOT_FOUND', 'Account not found');
-      if (role)
-        await tx.query(
-          `INSERT INTO user_accounts(id,user_id,account_id,roles,updated_at) VALUES($1,$2,$3,$4,now()) ON CONFLICT(user_id,account_id) DO UPDATE SET roles=excluded.roles,updated_at=now()`,
-          [
-            uuidFor(`${projectId}:member:${target.subject}`),
-            id,
-            project.rows[0].account_id,
-            writeAccountRole(role),
-          ],
-        );
-      else
-        await tx.query(
-          'DELETE FROM user_accounts WHERE user_id=$1 AND account_id=$2',
-          [id, project.rows[0].account_id],
-        );
+      const accountId = await this.projectAccountId(tx, projectId);
+      await this.writeMembership(tx, id, accountId, uuidFor(`${projectId}:member:${target.subject}`), role);
       await tx.query(
         'UPDATE citevia_identities SET access_version=access_version+1 WHERE user_id=$1',
         [id],

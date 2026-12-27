@@ -66,7 +66,7 @@ export default function McpConsent({ requestId }: { requestId: string }) {
           </div>
         </div>
         {selectAccount && <label className="field">Account<select value={projectId} onChange={event => setProjectId(event.target.value)} disabled={Boolean(busy)} required><option value="">Choose an account</option>{data.projects?.map(project => <option key={project.id} value={project.id}>{reportExcerpt(project.name)}{project.role === 'viewer' ? ' · Read-only' : ''}</option>)}</select><small>{selected?.role === 'viewer' ? 'Your viewer role permits read-only access to this account.' : 'A separate connection is required for each account.'}</small></label>}
-        {selectAccount && !data.projects?.length && <ErrorNotice error="You do not have access to any accounts. Ask your system administrator to assign one, then restart the connection." />}
+        {selectAccount && !data.projects?.length && <ErrorNotice error="You do not have access to any accounts. Contact Citevia for an account assignment, then restart the connection." />}
         {expired && <ErrorNotice error="This connection request has expired. Restart the connection from your assistant." />}
         <p className="mcp-consent-note">You can revoke this connection later in MCP connections. Access ends if your account permissions are removed.</p>
         <ErrorNotice error={error} />

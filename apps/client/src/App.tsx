@@ -298,7 +298,7 @@ function Login({ onSuccess }: { onSuccess?: () => void } = {}) {
         )}
         <div className="login-footnote">
           <ShieldCheck size={12} />
-          Account access is controlled by the system administrator.
+          Citevia manages account access.
         </div>
       </div>
     </div>
@@ -320,7 +320,7 @@ function Workspace() {
   const [starting, setStarting] = useState(false),
     [pendingRunId, setPendingRunId] = useState<string>(),
     [actionError, setActionError] = useState<Error>();
-  const me = useApi<User>('/me');
+  const me = useApi<User & { canManageUsers: boolean }>('/me');
   useEffect(() => {
     if (me.data && !me.error) clearSessionRecovery();
   }, [me.data, me.error]);
@@ -350,6 +350,7 @@ function Workspace() {
     };
   }, [mobileOpen, me.error]);
   const systemAdmin = me.data?.isSystemAdmin === true;
+  const canManageUsers = me.data?.canManageUsers === true;
   const projects = useApi<{ items: Project[]; mode: 'live' }>(
     '/projects',
   );
@@ -647,7 +648,7 @@ function Workspace() {
             <div className="nav-rule" />
             <div className="nav-caption">SYSTEM ADMIN</div>
             <nav aria-label="System admin" className="nav-list">
-              {(['users', 'settings', 'website-health', ...(currentProject?.geoBacklinks?.enabled ? ['geo-backlinks'] : [])] as View[]).map((key) => {
+              {([...(canManageUsers ? ['users'] : []), 'settings', 'website-health', ...(currentProject?.geoBacklinks?.enabled ? ['geo-backlinks'] : [])] as View[]).map((key) => {
                 const Icon = views[key].icon;
                 return (
                   <button
@@ -838,8 +839,7 @@ function Workspace() {
             <div className="setting-note">
               <Info size={14} />
               <span>
-                Signed in as {me.data?.email}. Ask a system administrator to
-                assign your accounts. Your database user ID:{' '}
+                Signed in as {me.data?.email}. Contact Citevia to request account access. Your database user ID:{' '}
                 <code>{me.data?.id}</code>
               </span>
             </div>
@@ -860,16 +860,16 @@ function Workspace() {
           ) : view === 'integrations' ? (
             <IntegrationsView key={systemAdmin ? 'system' : currentProject?.id || 'unassigned'} systemAdmin={systemAdmin} project={currentProject} highlight={integrationHighlight} onMcp={() => navigate('mcp')} onTraffic={() => navigate('traffic')} />
           ) : view === 'users' ? (
-            systemAdmin ? (
+            canManageUsers && me.data ? (
               <UsersView
-                self={me.data!}
+                self={me.data}
                 notify={setToast}
                 onChanged={settingsSaved}
               />
             ) : (
               <Empty
-                title="Administrator access required"
-                description="Only system administrators can manage users."
+                title="User management access required"
+                description="Contact a Citevia access administrator to change account assignments."
               />
             )
           ) : view === 'accounts' ? (
@@ -896,7 +896,7 @@ function Workspace() {
                 description={
                   systemAdmin
                     ? 'Create an account to build its brandbook, generate prompts and start weekly tracking.'
-                    : 'Ask a system administrator to assign your customer accounts. Your account list is private to your login.'
+                    : 'Contact Citevia to request access to your customer accounts. Your account list is private to your login.'
                 }
               >
                 <button

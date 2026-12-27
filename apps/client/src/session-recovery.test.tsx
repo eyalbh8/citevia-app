@@ -144,3 +144,20 @@ describe('project owner publishing navigation', () => {
     expect(container.querySelector('form[aria-label="Weekly scan frequency"]')).toBeNull();
   });
 });
+
+describe('user management navigation', () => {
+  afterEach(() => window.history.replaceState({}, '', '/'));
+
+  it.each([true, false, undefined])('gates the Users link and direct route when canManageUsers is %s', async canManageUsers => {
+    account = { data: { id: 'admin', name: 'Admin', isSystemAdmin: true, canManageUsers }, loading: false };
+    mocks.useApi.mockClear();
+    window.history.replaceState({}, '', '/#users');
+    await render();
+
+    const links = [...container.querySelectorAll('nav[aria-label="System admin"] button')];
+    expect(links.some(link => link.textContent === 'Settings')).toBe(true);
+    expect(links.some(link => link.textContent === 'Users')).toBe(canManageUsers === true);
+    expect(container.textContent?.includes('Users and account access')).toBe(canManageUsers === true);
+    expect(mocks.useApi.mock.calls.some(([path]) => path?.startsWith('/admin/users'))).toBe(canManageUsers === true);
+  });
+});

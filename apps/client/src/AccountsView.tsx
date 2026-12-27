@@ -432,7 +432,7 @@ export default function AccountsView({
                 ? 'Try another company name or domain, or clear your search to see all accounts.'
                 : canCreate
                 ? 'Add a website and company name. The system prepares the brandbook, prompts and scanning schedule.'
-                : 'A system administrator can assign the accounts you should see.'
+                : 'Contact Citevia to request access to your accounts.'
             }
           >
             {debounced ? (

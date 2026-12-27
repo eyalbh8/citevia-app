@@ -313,7 +313,7 @@ describe('MCP OAuth', () => {
     expect((await f.exchange(client.client_id, ownerCode)).status).toBe(400);
     const adminCode = await f.authorize(client.client_id, 'admin', `${BASE}/mcp`);
     const tokens = await (await f.exchange(client.client_id, adminCode, `${BASE}/mcp`)).json();
-    const other = await f.repository.syncUser(testIdentity('other-admin'));
+    const other = await f.repository.syncUser(testIdentity('admin2'));
     const promoted = await f.repository.updateUserAccess('admin', other.id, other.version, { isSystemAdmin: true });
     const admin = (await f.repository.getUser('admin'))!;
     await f.repository.updateUserAccess(promoted.subject, admin.id, admin.version, { isSystemAdmin: false });

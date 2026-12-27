@@ -12,6 +12,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import { ZodError } from 'zod';
 import {
   buildSummary,
+  canManageUsers,
   emptyMetrics,
   identifier,
   metricsFromResults,
@@ -253,7 +254,8 @@ export function createApi(runtime: Runtime, options: ApiOptions) {
           'Your access has been disabled. Contact a system administrator.',
         );
       const userId = user.subject;
-      if (path === '/v1/me' && method === 'GET') return response(user);
+      if (path === '/v1/me' && method === 'GET')
+        return response({ ...user, canManageUsers: canManageUsers(user) });
       if (path.startsWith('/v1/admin/'))
         return await adminRoute(request, path, query, {
           repository,

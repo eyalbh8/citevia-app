@@ -7,10 +7,12 @@ import { ACTIVE_SOCIAL_PUBLICATION_STATUSES, socialOccurrenceLocalDate,
 import { createSocialRecords, socialOccurrenceId, socialPageBounds } from './social-records.js';
 import {
   allocateProjectScanSchedule,
+  canManageUsers,
   previewScanSummary,
   WEEKLY_SCHEDULE,
   verifiedIdentitySchema,
   type VerifiedIdentity,
+  type AccountRole,
   type User,
   type UserAccount,
 } from '@citevia/core';
@@ -66,6 +68,7 @@ interface State extends geoBacklinks.GeoBacklinkMemoryState {
   citationCaptures: Record<string, {capture: CitationCapture; evidence: CitationEvidence[]}>;
   trackingMatches: Record<string, string[]>;
   users: Record<string, User>;
+  pendingAssignments?: Record<string, Array<Pick<UserAccount, 'projectId' | 'role'>>>;
   projects: Record<string, Project>;
   members: Record<string, Membership>;
   runs: Record<string, ScanRun>;
@@ -565,6 +568,9 @@ export class MemoryRepository implements Repository {
           'IDENTITY_CONFLICT',
           'This email or identity is already linked.',
         );
+      const pending = this.state.pendingAssignments?.[identity.email];
+      if (previous && pending)
+        throw new AccessError(409, 'IDENTITY_CONFLICT', 'This email is already in use.');
       const now = new Date().toISOString();
       const user: User = {
         id: previous?.id || uuidFor(`user:${identity.subject}`),
@@ -580,6 +586,11 @@ export class MemoryRepository implements Repository {
         updatedAt: now,
         lastSeenAt: seen ? now : previous?.lastSeenAt || null,
       };
+      if (pending) {
+        for (const { projectId, role } of pending)
+          this.state.members[key(projectId, user.subject)] = { projectId, role, userId: user.subject };
+        delete this.state.pendingAssignments![identity.email];
+      }
       this.state.users[identity.subject] = user;
       return user;
     }, true);
@@ -631,14 +642,52 @@ export class MemoryRepository implements Repository {
         : [];
     });
   }
-  private accessTarget(actor: string, id: string, version: number) {
+  private requireUserManager(actor: string) {
     const admin = this.state.users?.[actor];
-    if (!admin?.isSystemAdmin || admin.disabled)
+    if (!canManageUsers(admin))
       throw new AccessError(
         403,
         'FORBIDDEN',
-        'System administrator access is required.',
+        'User management permission is required.',
       );
+  }
+  private pendingEmail(actor: string, value: string) {
+    this.requireUserManager(actor);
+    const email = value.trim().toLowerCase();
+    if (Object.values(this.state.users).some(user => user.email === email))
+      throw new AccessError(409, 'USER_ALREADY_LINKED', 'This user already has a login. Use Manage access.');
+    return email;
+  }
+  private pendingAccounts(email: string): UserAccount[] {
+    return (this.state.pendingAssignments?.[email] ?? [])
+      .map(entry => ({ ...entry, projectName: this.state.projects[entry.projectId]?.name || entry.projectId }))
+      .sort((a, b) => a.projectName.localeCompare(b.projectName) || a.projectId.localeCompare(b.projectId));
+  }
+  listPendingAssignments(actor: string, email: string) {
+    return this.operation(() => this.pendingAccounts(this.pendingEmail(actor, email)));
+  }
+  setPendingAssignment(
+    actor: string, value: string, projectId: string, expectedRole: AccountRole | null,
+    role: AccountRole | null,
+  ) {
+    return this.operation(() => {
+      const email = this.pendingEmail(actor, value);
+      if (!this.state.projects[projectId]) throw new AccessError(404, 'NOT_FOUND', 'Account not found');
+      const entries = this.state.pendingAssignments?.[email] ?? [];
+      const existing = entries.find(entry => entry.projectId === projectId)?.role ?? null;
+      if (existing !== expectedRole)
+        throw new AccessError(409, 'VERSION_CONFLICT', 'Account access changed. Refresh before saving.');
+      if (existing !== role) {
+        const next = entries.filter(entry => entry.projectId !== projectId);
+        if (role) next.push({ projectId, role });
+        this.state.pendingAssignments ||= {};
+        this.state.pendingAssignments[email] = next;
+      }
+      return this.pendingAccounts(email);
+    }, true);
+  }
+  private accessTarget(actor: string, id: string, version: number) {
+    this.requireUserManager(actor);
     const user = Object.values(this.state.users || {}).find((u) => u.id === id);
     if (!user) throw new AccessError(404, 'USER_NOT_FOUND', 'User not found');
     if (user.version !== version)
