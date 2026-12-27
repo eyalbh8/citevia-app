@@ -44,7 +44,7 @@ This command makes real billable calls and saves native evidence; it does not su
 
 ## Users and account access
 
-Descope verifies login. Real verified names, emails and stable provider identities are saved in the iGEO-compatible `users` table and `citevia_identities`; `user_accounts` stores explicit Viewer/Owner assignments. `users.is_system_admin` grants access to every account. Every new user starts with no accounts and no admin role. Only system admins create accounts and manage access in **Users**. Account owners manage their assigned accounts; viewers read results. No shared development token or client-supplied role grants access.
+Descope verifies login. Real verified names, emails and stable provider identities are saved in the iGEO-compatible `users` table and `citevia_identities`; `user_accounts` stores explicit Viewer, Restricted Viewer and Owner assignments. `users.is_system_admin` grants access to every account. New users receive any assignments prepared for their verified email. System admins create accounts. Only enabled system admins eyal@citevia.io and gaby@citevia.io can manage access in **System admin → Users**, including assignments before first sign-in. Account owners manage their assigned accounts; viewers read results. No shared development token or client-supplied role grants access.
 
 The first administrator is established explicitly after their first Descope sign-in with `npm run admin:bootstrap`. Subsequent administrators and assignments are managed in the UI. See [configuration, bootstrap and permissions](docs/AUTHENTICATION.md).
 
@@ -158,7 +158,7 @@ No live AWS resources or provider calls are created by installation, tests or bu
 
 ## API
 
-The base path is `/v1`. `POST /onboarding/accounts` creates accounts; `GET /projects` lists the user's account summaries. Project endpoints include `/onboarding`, `/onboarding/retry`, `/brandbook`, `/dashboard`, `/runs`, `/responses`, `/responses/:responseId`, `/sources`, `/sources/:sourceId/responses`, `/settings` and `/prompts`. `GET /me` returns the saved user. `/admin/users` and user account-assignment endpoints require a system administrator. `GET /runtime` reports whether provider configuration is present; it does not test credentials or model access. Creation, manual scans and retries require an `Idempotency-Key`. Mutations require ownership. Raw evidence is never publicly hosted.
+The base path is `/v1`. `POST /onboarding/accounts` creates accounts; `GET /projects` lists the user's account summaries. Project endpoints include `/onboarding`, `/onboarding/retry`, `/brandbook`, `/dashboard`, `/runs`, `/responses`, `/responses/:responseId`, `/sources`, `/sources/:sourceId/responses`, `/settings` and `/prompts`. `GET /me` returns the saved user. `/admin/users` and account-assignment endpoints require user-management permission. `GET /runtime` reports whether provider configuration is present; it does not test credentials or model access. Creation, manual scans and retries require an `Idempotency-Key`. Mutations require ownership. Raw evidence is never publicly hosted.
 
 ## Reliability and limits
 

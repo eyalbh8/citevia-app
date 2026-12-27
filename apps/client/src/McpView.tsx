@@ -120,7 +120,7 @@ export default function McpView({ systemAdmin, project }: {
   systemAdmin: boolean;
   project?: Project;
 }) {
-  if (!systemAdmin && !project) return <div className="card"><Empty title="Select an account to connect" description="Your MCP connection gives access to one assigned account. Ask your system administrator to assign an account if none are available." /></div>;
+  if (!systemAdmin && !project) return <div className="card"><Empty title="Select an account to connect" description="Your MCP connection gives access to one assigned account. Contact Citevia if you need an account assignment." /></div>;
   return <ScopedMcpView key={systemAdmin ? 'system' : project!.id} systemAdmin={systemAdmin} project={systemAdmin ? undefined : project} />;
 }
 

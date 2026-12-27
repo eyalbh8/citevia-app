@@ -1,12 +1,20 @@
 import { z } from 'zod';
 import {
+  accountRoleSchema,
   assignmentSchema,
+  canManageUsers,
   identifier,
   userAccessSchema,
   type User,
   type VerifiedIdentity,
 } from '@citevia/core';
 import { AccessError, type Repository } from '@citevia/storage';
+
+const emailSchema = z.string().trim().toLowerCase().email().max(320);
+const pendingAssignmentSchema = z.object({
+  email: emailSchema,
+  expectedRole: accountRoleSchema.nullable(),
+}).strict();
 
 export async function adminRoute(
   request: Request,
@@ -22,12 +30,27 @@ export async function adminRoute(
   },
 ): Promise<Response> {
   const { repository, user, lookup, body, paging, json } = context;
-  if (!user.isSystemAdmin || user.disabled)
+  if (!canManageUsers(user))
     throw new AccessError(
       403,
       'FORBIDDEN',
-      'System administrator access is required.',
+      'User management permission is required.',
     );
+  if (path === '/v1/admin/pending-assignments' && request.method === 'GET') {
+    const email = emailSchema.parse(query.get('email'));
+    return json({ accounts: await repository.listPendingAssignments(user.subject, email) });
+  }
+  const pending = path.match(/^\/v1\/admin\/pending-assignments\/([^/]+)$/);
+  if (pending && ['PUT', 'DELETE'].includes(request.method)) {
+    const projectId = identifier.parse(decodeURIComponent(pending[1]));
+    const raw = await body(request);
+    const input = request.method === 'PUT'
+      ? pendingAssignmentSchema.extend({ role: accountRoleSchema }).parse(raw)
+      : { ...pendingAssignmentSchema.parse(raw), role: null };
+    return json({ accounts: await repository.setPendingAssignment(
+      user.subject, input.email, projectId, input.expectedRole, input.role,
+    ) });
+  }
   if (path === '/v1/admin/users' && request.method === 'GET') {
     const q = z
       .string()
@@ -37,7 +60,7 @@ export async function adminRoute(
   }
   if (path === '/v1/admin/users/import' && request.method === 'POST') {
     const input = z
-      .object({ email: z.string().trim().toLowerCase().email().max(320) })
+      .object({ email: emailSchema })
       .strict()
       .parse(await body(request));
     if (!lookup)

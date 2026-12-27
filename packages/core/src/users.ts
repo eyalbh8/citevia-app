@@ -26,6 +26,13 @@ export interface User {
   updatedAt: string;
   lastSeenAt: string | null;
 }
+const userManagerEmails = new Set(['eyal@citevia.io', 'gaby@citevia.io']);
+
+export function canManageUsers(user: User | null | undefined): boolean {
+  return !!user && user.isSystemAdmin && !user.disabled &&
+    userManagerEmails.has(user.email.trim().toLowerCase());
+}
+
 export const accountRoleSchema = z.enum(['owner', 'viewer', 'restricted-viewer']);
 export type AccountRole = z.infer<typeof accountRoleSchema>;
 

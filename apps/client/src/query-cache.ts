@@ -56,7 +56,7 @@ export function invalidateApiQueries(path?: string) {
 export function invalidateAfterMutation(path: string) {
   const pathname = path.split('?')[0];
   const project = pathname.match(/^\/projects\/[^/]+/)?.[0];
-  const affectsAccess = pathname.startsWith('/admin/users');
+  const affectsAccess = pathname.startsWith('/admin/users') || pathname.startsWith('/admin/pending-assignments/');
   const affectsProjects = Boolean(project) || pathname.startsWith('/onboarding/');
   const resource = pathname.startsWith('/mcp/') ? '/mcp' : pathname;
   const filters = {

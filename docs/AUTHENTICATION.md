@@ -28,12 +28,12 @@ Missing configuration shows setup instructions or denies protected API calls. No
 
 ## Saved user records
 
-After a verified sign-in, the first API request saves the real Descope identity with no administrator role and no account assignments. A user can sign in before being assigned an account, but cannot read customer data.
+After a verified sign-in, the first API request saves the real Descope identity. A new user starts with regular access and any account assignments already saved for their verified email. A user can sign in before being assigned an account, but cannot read customer data.
 
 If a database user already has the same email, verified sign-in links the Descope identity to that existing record when it has no identity mapping. This preserves the user's UUID, administrator status and account assignments. Email matching is case-insensitive. An existing identity mapping is never replaced automatically; a different Descope identity or a legacy mapping still requires administrator review.
 
 - iGEO `users`: UUID, normalized actual email, name, last name, `is_system_admin`, created/updated timestamps. Passwords and session/refresh tokens are not stored here.
-- iGEO `user_accounts`: user/account foreign keys, `OWNER` or `VIEWER` assignment and timestamps. System-admin all-account access does not require inserting a membership for every customer.
+- iGEO `user_accounts`: user/account foreign keys, `OWNER`, `VIEWER` or `CITEVIA_RESTRICTED_VIEWER` assignment and timestamps. System-admin all-account access does not require inserting a membership for every customer.
 - `citevia_identities`: stable namespaced Descope subject, external user ID, user foreign key, provider, disabled flag, access version and last-seen timestamp. The additive `003_descope_users.sql` migration preserves the original iGEO user tables.
 
 The server obtains email/name from Descope's authenticated management lookup, not from a browser profile body. The session's user ID must match that lookup. Only active human identities with a verified email are accepted; Descope test users and access-key machine identities are rejected. Identity mapping uses the verified stable subject, not email alone. An email collision with another saved identity requires administrator/operator review rather than silently merging access.
@@ -42,7 +42,7 @@ The server obtains email/name from Descope's authenticated management lookup, no
 
 No one becomes an administrator merely by being the first person to sign in, using a particular email domain, or claiming a role in a token. An operator explicitly promotes an already saved real identity.
 
-1. Sign in through the configured Descope flow.
+1. Sign in through the configured Descope flow as eyal@citevia.io or gaby@citevia.io so the first administrator can manage user access.
 2. Copy the **database user ID** displayed in the workspace when no accounts are assigned. This is the native `users.id` UUID; it is not the Descope user ID or a JWT.
 3. For local development, stop `npm run dev` before opening its database, then run:
 
@@ -63,16 +63,18 @@ Refresh/sign in again, then open **Users**. Manage subsequent administrators the
 
 ## Assign users to customer accounts
 
-Only system administrators see the Users navigation and can call its APIs. They can create customer accounts through Accounts, inspect every customer and assign access.
+Only enabled system administrators signed in with the verified email eyal@citevia.io or gaby@citevia.io can open **System admin → Users** or call its management APIs. Other system administrators retain access to customer accounts.
 
 Users are saved automatically when they sign in. To prepare an existing verified Descope user before their first Citevia sign-in, use **Users → Import user**, supplying their actual email. This reads the profile and saves it; it does not create a provider identity or send an invitation. Create/verify new identities through your chosen Descope flow or console first.
 
-Open **Manage** next to a user, search for the customer account and choose:
+For someone who has yet to sign in, enter their email under **Users** and select **Manage pending access**. Choose an account and role, then select **Assign account**. The first verified sign-in with the same email links those assignments. To edit or revoke a pending assignment before then, look up the same email again.
+
+For a linked user, select **Manage access** next to their name and search for the account. Available roles include the following.
 
 - **Viewer:** read Dashboard, Prompts, Mentions, Sources, Brandbook, settings and preserved answers for assigned accounts.
 - **Restricted Viewer:** read reports and saved content for assigned accounts. Accounts, Integrations, MCP connections, Users, Settings, and Website Health are unavailable. This role cannot make account changes or use MCP credentials for that account.
 - **Owner:** the same visibility plus prompt/brandbook/settings changes, manual scans and retries for assigned accounts.
-- **System admin:** view and manage every Citevia account, create customers, assign/remove users, enable/disable application access and manage system administrators.
+- **System admin:** view and manage every Citevia account and create customers. The two user-management administrators can also assign accounts, change system roles and enable or disable application access.
 
 Regular owners cannot create customer accounts, list users or assign privileges. New unassigned users see an empty private account list. Disabling a user denies all protected API access even if their Descope JWT remains valid. Removing an assignment denies that customer's endpoints on the next request. The client refreshes permissions on focus/every minute and discards cached API data after authorization failures.
 
@@ -80,12 +82,21 @@ Authorization is enforced before reading project configuration, run snapshots, p
 
 ## User APIs and verification
 
-- `GET /v1/me`: save/update the authenticated verified profile and return database user/access metadata.
-- `GET /v1/admin/users`: admin-only searchable paginated user list.
-- `POST /v1/admin/users/import`: admin-only verified Descope lookup by `{ "email": "..." }`.
-- `GET/PATCH /v1/admin/users/:userId`: admin-only detail and versioned `isSystemAdmin`/`disabled` changes.
-- `PUT /v1/admin/users/:userId/accounts/:projectId`: admin-only assignment with the current `version` and a `role` of `viewer`, `restricted-viewer`, or `owner`.
-- `DELETE /v1/admin/users/:userId/accounts/:projectId`: admin-only removal with `{ "version": 1 }`.
+The authenticated client reads `GET /v1/me` to get the current user and the server’s `canManageUsers` decision. The following routes require that permission.
+
+| Route | Operation |
+| --- | --- |
+| `GET /v1/admin/users` | Search linked users with pagination. |
+| `POST /v1/admin/users/import` | Look up a verified Descope user by email. |
+| `GET /v1/admin/users/:userId` | Read a linked user and their account assignments. |
+| `PATCH /v1/admin/users/:userId` | Change system role or enabled status using the current access version. |
+| `PUT /v1/admin/users/:userId/accounts/:projectId` | Save an account role using the current access version. |
+| `DELETE /v1/admin/users/:userId/accounts/:projectId` | Remove an assignment using the current access version. |
+| `GET /v1/admin/pending-assignments?email=…` | Read account roles prepared for an email before identity linking. |
+| `PUT /v1/admin/pending-assignments/:projectId` | Save a pending account assignment with `email`, `expectedRole` and `role`. |
+| `DELETE /v1/admin/pending-assignments/:projectId` | Remove a pending assignment with `email` and `expectedRole`. |
+
+For a new pending assignment, send `expectedRole: null`. If a role changed since it was loaded, refresh before saving. After an email is linked, use the user-ID routes.
 
 `npm test` checks both PostgreSQL and memory authorization behavior, isolation across project endpoints, administrator visibility, disabled users, revoked assignments, stale writes, explicit bootstrap and Descope verification failures. Those profiles are isolated test fixtures, never application records. Real sign-in validation needs your actual Descope configuration.
 

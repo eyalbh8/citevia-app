@@ -120,12 +120,14 @@ export async function request<T>(
   if (options.body) headers.set('Content-Type', 'application/json');
   const response = await fetch(`${baseUrl}${path}`, { ...options, headers });
   if (!response.ok) {
+    let code: string | undefined;
     let message =
       response.status === 401
         ? 'Your session has expired. Sign in again to continue.'
         : `The request could not be completed (${response.status}).`;
     try {
       const body = await response.json();
+      if (typeof body.error?.code === 'string') code = body.error.code;
       if (typeof body.error === 'string') message = body.error;
       else if (typeof body.error?.message === 'string')
         message = body.error.message;
@@ -133,7 +135,7 @@ export async function request<T>(
     } catch {
       /* non-JSON gateway failure */
     }
-    throw new ApiError(reportExcerpt(message), response.status);
+    throw new ApiError(reportExcerpt(message), response.status, code);
   }
   const result = response.status === 204 ? undefined : unpackReportProfiles(await response.json());
   if (!['GET', 'HEAD'].includes((options.method || 'GET').toUpperCase()))

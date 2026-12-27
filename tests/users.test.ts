@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import type { AccountRole, VerifiedIdentity } from '@citevia/core';
 import type { Repository } from '@citevia/storage';
 import {
   MemoryRepository,
@@ -207,6 +208,90 @@ describe.each(['Memory', 'PostgreSQL'])(
         ).status,
       ).toBe(403);
     });
+    it('requires both a designated email and system administrator access to manage users', async () => {
+      const f = await setup(kind);
+      expect(await (await f.call('admin', '/me')).json()).toMatchObject({
+        email: 'eyal@citevia.io', canManageUsers: true,
+      });
+      const gaby = await (await f.call('admin2', '/me')).json();
+      expect(gaby).toMatchObject({ email: 'gaby@citevia.io', isSystemAdmin: false, canManageUsers: false });
+      expect((await f.call('admin2', '/admin/users')).status).toBe(403);
+
+      for (const subject of ['admin2', 'another-admin']) {
+        const user = await (await f.call(subject, '/me')).json();
+        expect((await f.call('admin', `/admin/users/${user.id}`, 'PATCH', {
+          isSystemAdmin: true, version: user.version,
+        })).status).toBe(200);
+      }
+      expect(await (await f.call('admin2', '/me')).json()).toMatchObject({ canManageUsers: true });
+      expect((await f.call('admin2', '/admin/users')).status).toBe(200);
+      expect(await (await f.call('another-admin', '/me')).json()).toMatchObject({
+        isSystemAdmin: true, canManageUsers: false,
+      });
+
+      const userPath = `/admin/users/${f.viewer.id}`;
+      const assignment = `${userPath}/accounts/alpha`;
+      const version = f.viewer.version;
+      const requests = [
+        ['/admin/users', 'GET'],
+        ['/admin/pending-assignments?email=future%40test.example', 'GET'],
+        ['/admin/pending-assignments/alpha', 'PUT', { email: 'future@test.example', role: 'owner', expectedRole: null }],
+        ['/admin/pending-assignments/alpha', 'DELETE', { email: 'future@test.example', expectedRole: 'owner' }],
+        ['/admin/users/import', 'POST', { email: 'imported@test.example' }],
+        [userPath, 'GET'],
+        [userPath, 'PATCH', { disabled: true, version }],
+        [assignment, 'PUT', { role: 'owner', version }],
+        [assignment, 'DELETE', { version }],
+      ] as const;
+      for (const [path, method, body] of requests)
+        expect((await f.call('another-admin', path, method, body)).status, `${method} ${path}`).toBe(403);
+      expect((await f.call('another-admin', '/projects/beta/settings')).status).toBe(200);
+      await expect(f.repository.setUserAccount('another-admin', f.viewer.id, 'alpha', 'owner', version))
+        .rejects.toMatchObject({ status: 403 });
+      await expect(f.repository.updateUserAccess('another-admin', f.viewer.id, version, { disabled: true }))
+        .rejects.toMatchObject({ status: 403 });
+    });
+
+    it('applies pending roles on verified first sign-in and protects linked accounts from pending edits', async () => {
+      const f = await setup(kind);
+      const base = '/admin/pending-assignments';
+      const email = 'Future@Test.Example';
+      const putRole = (id: string, expectedRole: AccountRole | null, role: AccountRole) =>
+        f.call('admin', `${base}/${id}`, 'PUT', { email, expectedRole, role });
+      const removeRole = (id: string, expectedRole: AccountRole) =>
+        f.call('admin', `${base}/${id}`, 'DELETE', { email, expectedRole });
+      const lookup = `${base}?email=${encodeURIComponent(email.toLowerCase())}`;
+      expect((await (await f.call('admin', lookup)).json()).accounts).toEqual([]);
+      expect((await putRole('alpha', null, 'owner')).ok).toBe(true);
+      expect((await putRole('beta', null, 'viewer')).ok).toBe(true);
+      expect((await removeRole('alpha', 'viewer')).status).toBe(409);
+      expect((await removeRole('alpha', 'owner')).ok).toBe(true);
+      expect((await (await f.call('admin', lookup)).json()).accounts).toEqual([
+        expect.objectContaining({ projectId: 'beta', role: 'viewer' }),
+      ]);
+      const changes = await Promise.all([
+        putRole('alpha', null, 'owner'),
+        putRole('alpha', null, 'restricted-viewer'),
+      ]);
+      expect(changes.filter(result => result.ok)).toHaveLength(1);
+      expect(changes.filter(result => result.status === 409)).toHaveLength(1);
+      const alphaRole = changes[0].ok ? 'owner' : 'restricted-viewer';
+      expect((await (await f.call('different-user', '/projects')).json()).items).toHaveLength(0);
+      const unverified = { ...testIdentity('unverified'), email, emailVerified: false };
+      await expect(f.repository.syncUser(unverified as unknown as VerifiedIdentity)).rejects.toThrow();
+      const linked = await (await f.call('future', '/me')).json();
+      expect(linked).toMatchObject({ email: email.toLowerCase(), isSystemAdmin: false });
+      const accounts = [
+        expect.objectContaining({ projectId: 'alpha', role: alphaRole }),
+        expect.objectContaining({ projectId: 'beta', role: 'viewer' }),
+      ];
+      expect(await f.repository.listUserAccounts(linked.id)).toEqual(expect.arrayContaining(accounts));
+
+      expect((await putRole('beta', 'viewer', 'owner')).status).toBe(409);
+      expect((await removeRole('alpha', alphaRole)).status).toBe(409);
+      expect(await f.repository.listUserAccounts(linked.id)).toEqual(expect.arrayContaining(accounts));
+    });
+
     it('limits Restricted Viewers to read-only reports on assigned accounts', async () => {
       const f = await setup(kind);
       const project = (await f.repository.getProject('alpha'))!;

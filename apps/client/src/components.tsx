@@ -58,7 +58,7 @@ export function Drawer({ title, onClose, children, wide = false }: { title: stri
     const handleKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') closeRef.current();
       if (event.key === 'Tab') {
-        const elements = ref.current?.querySelectorAll<HTMLElement>('a[href],button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex="0"]');
+        const elements = ref.current?.querySelectorAll<HTMLElement>(':is(a[href],button,input,select,textarea,[tabindex="0"]):not(:disabled)');
         if (!elements?.length) { event.preventDefault(); return; }
         const first = elements[0], last = elements[elements.length - 1];
         if (event.shiftKey && (document.activeElement === first || document.activeElement === ref.current)) { event.preventDefault(); last.focus(); }
